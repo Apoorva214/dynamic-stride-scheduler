@@ -62,7 +62,7 @@ Expected output:
     enabled
     stride
 
-Stop the scheduler using Ctrl+C.
+Stop the scheduler.
 
 ## Dynamic Ticket Verification
 
