@@ -1,0 +1,56 @@
+CFLAGS += -I../include
+# SPDX-License-Identifier: GPL-2.0
+#
+# Copyright (c) 2025 Meta Platforms, Inc. and affiliates.
+
+# Handle out-of-source builds
+SRC_DIR ?= $(CURDIR)
+ifneq ($(SCHED_OBJ_DIR),)
+  OBJ_DIR := $(SCHED_OBJ_DIR)
+else
+  OBJ_DIR := $(CURDIR)
+endif
+
+C_SCHEDS := scx_simple scx_stride scx_qmap scx_central scx_userland scx_nest scx_flatcg scx_pair scx_prev
+
+ALL_SCHEDS := $(addprefix $(OBJ_DIR)/,$(C_SCHEDS))
+
+INSTALL_DIR ?= /usr/local/bin
+
+all: $(ALL_SCHEDS)
+
+# Convenience targets for individual schedulers (old names without path)
+$(C_SCHEDS): %: $(OBJ_DIR)/% ;
+
+# Disable built-in implicit rule for C compilation to prevent conflicts
+%: %.c
+
+# Build schedulers - from source to output dir
+$(addprefix $(OBJ_DIR)/,$(C_SCHEDS)): $(OBJ_DIR)/%: $(SRC_DIR)/%.c $(OBJ_DIR)/%.bpf.skel.h
+	@echo "Building scheduler: $@"
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $< -o $@ $(LIBBPF_DEPS) $(THREAD_DEPS)
+
+$(OBJ_DIR)/%.bpf.skel.h: $(OBJ_DIR)/%.bpf.o
+	@echo "Generating skeleton: $@"
+	@mkdir -p $(dir $@)
+	$(BPFTOOL) gen skeleton $< name $(basename $(basename $(notdir $<))) > $@
+
+$(OBJ_DIR)/%.bpf.o: $(SRC_DIR)/%.bpf.c
+	@echo "Compiling BPF: $< -> $@"
+	@mkdir -p $(dir $@)
+	$(BPF_CLANG) $(BPF_CFLAGS) -target bpf $(BPF_INCLUDES) -c $< -o $@
+
+install: $(ALL_SCHEDS)
+	@echo "Installing schedulers to $(INSTALL_DIR)"
+	@mkdir -p $(INSTALL_DIR)
+	@for sched in $(ALL_SCHEDS); do \
+		echo "Installing $$sched"; \
+		cp $$sched $(INSTALL_DIR)/; \
+	done
+
+clean:
+	rm -f *.bpf.o *.bpf.skel.h *.l1o *.l2o *.l3o scx_simple scx_qmap scx_central scx_userland scx_nest scx_flatcg scx_pair scx_prev
+	rm -f $(OBJ_DIR)/*.bpf.o $(OBJ_DIR)/*.bpf.skel.h $(OBJ_DIR)/*.l1o $(OBJ_DIR)/*.l2o $(OBJ_DIR)/*.l3o $(ALL_SCHEDS)
+
+.PHONY: all install clean
